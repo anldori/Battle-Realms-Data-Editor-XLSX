@@ -242,6 +242,7 @@ class MainWindow(QMainWindow):
         # in the display dialog goes back to, and the baseline the saved font
         # size is compared against.
         self._base_font = self.font()
+        self._system_palette = QApplication.instance().palette()
 
         self.book: core.BRWorkbook | None = None
         self.model: SheetModel | None = None
@@ -254,6 +255,7 @@ class MainWindow(QMainWindow):
         self._detail_dlg = None
         self._matchup_dlg = None
         self._autosave_pending = False
+        self._autosave_bak_done = False
 
         self._build_ui()
         self.undo.indexChanged.connect(self._on_undo_changed)
@@ -763,6 +765,7 @@ class MainWindow(QMainWindow):
         self._discard_matchup()
         self._models.clear()
         self.undo.clear()
+        self._autosave_bak_done = False
         self._set_file_actions_enabled(True)
         self.stack.setCurrentIndex(1)
         self._fill_sheet_list()
@@ -817,6 +820,11 @@ class MainWindow(QMainWindow):
             backup_enabled = self.settings.value('backup/enabled', True, type=bool)
             backup_count = self.settings.value('backup/keep_count', 5, type=int)
             out = self.book.save(dest, backup=backup_enabled, keep_count=backup_count)
+        except core.FileChangedError as e:
+            QMessageBox.warning(self, APP_NAME,
+                                f'{e}\n\nUse File > Save as... to save to a '
+                                f'different file.')
+            return
         except Exception as e:
             QMessageBox.critical(self, APP_NAME,
                                  f'Save failed:\n{e}\n\n{traceback.format_exc()}')
@@ -971,8 +979,12 @@ class MainWindow(QMainWindow):
                 n = len(self.book.edits)
                 backup_enabled = self.settings.value('backup/enabled', True, type=bool)
                 backup_count = self.settings.value('backup/keep_count', 5, type=int)
-                out = self.book.save(self.book.path, backup=backup_enabled, keep_count=backup_count)
-                backup_msg = '  (.bak backup created)' if backup_enabled else ''
+                do_backup = backup_enabled and not self._autosave_bak_done
+                out = self.book.save(self.book.path, backup=do_backup,
+                                     keep_count=backup_count)
+                if do_backup:
+                    self._autosave_bak_done = True
+                backup_msg = '  (.bak backup created)' if do_backup else ''
                 self.lbl_status.setText(f'Auto-saved {n} cells to {out}{backup_msg}')
                 for m in self._models.values():
                     m.refresh_all()
@@ -980,16 +992,34 @@ class MainWindow(QMainWindow):
                     self._detail_dlg.refresh()
                 if self._matchup_dlg is not None:
                     self._matchup_dlg.refresh()
+                self._update_title()
             except Exception as e:
                 self.lbl_status.setText(f'Auto-save failed: {e}')
+
+    def _system_is_dark(self):
+        """Detect whether the OS is in dark mode."""
+        app = QApplication.instance()
+        hints = app.styleHints()
+        scheme_fn = getattr(hints, 'colorScheme', None)
+        if scheme_fn is not None:
+            cs = scheme_fn()
+            if cs == Qt.ColorScheme.Dark:
+                return True
+            if cs == Qt.ColorScheme.Light:
+                return False
+            # Unknown - fall through to palette check
+        p = self._system_palette
+        return p.color(p.ColorRole.Window).lightness() < 128
 
     def _apply_theme(self):
         theme = self.settings.value('theme', settings.SYSTEM_THEME)
         app = QApplication.instance()
+        use_dark = (theme == settings.DARK_THEME
+                    or (theme == settings.SYSTEM_THEME and self._system_is_dark()))
         # The font rules go after the theme, not instead of it: the theme pins
         # a font-size the app font cannot override, so the two are one sheet.
         font_css = settings.font_style(self.settings, self._base_font)
-        if theme == settings.DARK_THEME:
+        if use_dark:
             self.setStyleSheet(settings.DARK_STYLE + font_css)
             app.setPalette(settings.get_dark_palette())
         else:
@@ -1757,10 +1787,45 @@ def _set_windows_app_id(app_id=APP_ID):
         pass          # cosmetic only, never worth failing the launch over
 
 
+def _install_excepthook():
+    """Show a dialog instead of crashing when an unhandled exception reaches Qt.
+
+    PyQt6 aborts the process on an unhandled exception in a slot, which loses
+    unsaved edits with no message at all. This hook keeps the process alive and
+    lets the user read the traceback before closing.
+
+    Installed after QApplication so QMessageBox has an app to run in, and
+    guarded against re-entrancy so an exception in paint() or data() does not
+    open dialogs endlessly. sys.stderr is None in a windowed PyInstaller build.
+    """
+    _showing = [False]
+
+    def hook(exc_type, exc_value, exc_tb):
+        text = ''.join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        if sys.stderr is not None:
+            try:
+                sys.stderr.write(text)
+            except Exception:
+                pass
+        if _showing[0]:
+            return
+        _showing[0] = True
+        try:
+            QMessageBox.critical(
+                None, APP_NAME,
+                'An unexpected error occurred:\n\n' + text)
+        except Exception:
+            pass
+        finally:
+            _showing[0] = False
+    sys.excepthook = hook
+
+
 def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
     _set_windows_app_id()
     app = QApplication(argv)
+    _install_excepthook()
     app.setApplicationName(APP_NAME)
     # Set on the application, not the window, so the About, details and compare
     # dialogs pick it up too.

@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QDialog,
                              QStyledItemDelegate)
 
 from .model import (ask_colour, colour_text, pick_label, qcolour,
-                    readable_on, swatch)
+                    readable_on, select_all_on_focus, swatch)
 
 SECTION_BG = QColor(233, 238, 246)
 SECTION_FG = QColor(28, 43, 69)
@@ -1127,7 +1127,7 @@ class DetailDelegate(QStyledItemDelegate):
         comp.setFilterMode(Qt.MatchFlag.MatchContains)
         comp.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         cb.setCompleter(comp)
-        return cb
+        return select_all_on_focus(cb)
 
     def setEditorData(self, editor, index):
         val = index.data(Qt.ItemDataRole.EditRole)

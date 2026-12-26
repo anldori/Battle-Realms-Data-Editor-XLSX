@@ -69,13 +69,18 @@ def load_values(path, progress=None):
     return out
 
 
-def _key_map(rows):
-    """{primary key -> row index} if the first column is a usable unique key."""
+def _key_map(rows, book=None, sheet=None):
+    """{primary key -> row index} if the first column is a usable unique key.
+
+    When *book* and *sheet* are given the primary key is read through the
+    overlay so that pending edits are visible - see design decision 2.
+    """
     keys = {}
     for i, r in enumerate(rows):
         if not r:
             return None
-        k = _norm(r[0])
+        raw = book.value(sheet, i, 0) if book is not None else r[0]
+        k = _norm(raw)
         if k is None or not isinstance(k, int):
             return None
         if k in keys:
@@ -155,7 +160,8 @@ def compare(book, other_path, progress=None) -> CompareResult:
                                  if h and h not in seen_mine]
 
         rows_mine = sd.rows
-        km, kt = _key_map(rows_mine), _key_map(rows_theirs)
+        km = _key_map(rows_mine, book, name)
+        kt = _key_map(rows_theirs)
 
         if km is not None and kt is not None:
             shared = [k for k in km if k in kt]

@@ -47,6 +47,9 @@ def xml_escape(s: str) -> str:
             .replace('>', '&gt;'))
 
 
+_BAK_STAMP_RE = re.compile(r'\.(\d{8}_\d{6})\.bak\Z')
+
+
 def _cleanup_old_backups(dest: str, keep_count: int):
     """Remove old .bak files, keeping the most recent keep_count backups."""
     if keep_count <= 0:
@@ -55,10 +58,13 @@ def _cleanup_old_backups(dest: str, keep_count: int):
     base_name = os.path.basename(dest)
     backups = []
     for name in os.listdir(dir_path):
-        if name.startswith(base_name) and name.endswith('.bak'):
+        if not name.startswith(base_name):
+            continue
+        suffix = name[len(base_name):]
+        m = _BAK_STAMP_RE.match(suffix)
+        if m:
             full_path = os.path.join(dir_path, name)
-            mtime = os.path.getmtime(full_path)
-            backups.append((mtime, full_path))
+            backups.append((m.group(1), full_path))
     backups.sort(reverse=True)
     for _, path in backups[keep_count:]:
         try:
@@ -108,6 +114,10 @@ class SheetData:
         self.ncols = len(headers)
 
 
+class FileChangedError(Exception):
+    """The file on disk was modified since it was opened."""
+
+
 class BRWorkbook:
     """In-memory copy of the whole workbook plus the queue of pending edits."""
 
@@ -127,7 +137,32 @@ class BRWorkbook:
         self.diff_cells: dict[tuple[str, int, int], tuple] = {}
         self.diff_label = ''
         self._enum2sheet = None
+        self._file_stamp = None
         self._load(progress)
+        self._snapshot_file()
+
+    def _snapshot_file(self):
+        """Record the file's identity so save() can detect outside changes."""
+        try:
+            st = os.stat(self.path)
+            self._file_stamp = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            self._file_stamp = None
+
+    def _check_file_unchanged(self):
+        """Raise FileChangedError if the file on disk no longer matches."""
+        if self._file_stamp is None:
+            return
+        try:
+            st = os.stat(self.path)
+            current = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return
+        if current != self._file_stamp:
+            raise FileChangedError(
+                'The file on disk has been modified since it was opened.\n'
+                'Another program may have changed it. Save to a different '
+                'file, or reopen and re-apply your edits.')
 
     # ------------------------------------------------------------ loading
     def _load(self, progress=None):
@@ -353,6 +388,7 @@ class BRWorkbook:
                 'but not written yet.')
         dest = dest or self.path
         src = self.path
+        self._check_file_unchanged()
         if backup and os.path.exists(dest):
             stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             bak = f'{dest}.{stamp}.bak'
@@ -423,6 +459,7 @@ class BRWorkbook:
         self.edits.clear()
         self.original.clear()
         self.path = dest
+        self._snapshot_file()
         return dest
 
 
