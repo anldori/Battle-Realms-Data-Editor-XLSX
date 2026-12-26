@@ -3,7 +3,25 @@
 Also shown in **Help ▸ About**, which is the authoritative copy - it is generated from
 `CHANGELOG` in `brde/about.py`.
 
-## 1.8.1 (current)
+## 1.8.2 (current)
+
+- **Backups are safer.** Cleanup now only removes the timestamped `.bak` files
+  the editor itself creates, so a `.vanilla.bak` you renamed by hand is never
+  touched. Auto-save makes one backup per session instead of on every edit.
+- **Crashes show a message instead of vanishing.** An unhandled error now opens
+  a dialog with the details instead of silently closing the window and losing
+  unsaved work.
+- **System default theme follows the OS.** Choosing *System default* now
+  switches to the dark theme when Windows is set to dark mode, instead of
+  always staying light.
+- **Outside changes are detected.** If another program modifies the file while
+  it is open, saving now warns instead of silently patching the wrong version.
+- **Auto-save updates the title bar.** The unsaved-edits marker is cleared
+  after a successful auto-save.
+- **The record page dropdown selects all on focus**, matching the grid, so
+  typing replaces the value instead of appending to it.
+
+## 1.8.1
 
 - **Select All pastes from the top-left cell.** Whole-sheet copies from a
   read-only `.dat` file now line up with the open workbook instead of starting

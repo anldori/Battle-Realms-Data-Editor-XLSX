@@ -26,7 +26,26 @@ TAGLINE = ('Editor for Battle Realms game data in the newer Battle Realms.xlsx '
 # belongs in CLAUDE.md and the detail of how it works belongs in README.md.
 # One or two lines a bullet, a handful of bullets a release.
 CHANGELOG = [
-    ('1.8.1', 'current', [
+    ('1.8.2', 'current', [
+        '<b>Backups are safer.</b> Cleanup now only removes the timestamped '
+        '<code>.bak</code> files the editor itself creates, so a '
+        '<code>.vanilla.bak</code> you renamed by hand is never touched. '
+        'Auto-save makes one backup per session instead of on every edit.',
+        '<b>Crashes show a message instead of vanishing.</b> An unhandled '
+        'error now opens a dialog with the details instead of silently '
+        'closing the window and losing unsaved work.',
+        '<b>System default theme follows the OS.</b> Choosing '
+        '<i>System default</i> now switches to the dark theme when Windows '
+        'is set to dark mode, instead of always staying light.',
+        '<b>Outside changes are detected.</b> If another program modifies '
+        'the file while it is open, saving now warns instead of silently '
+        'patching the wrong version.',
+        '<b>Auto-save updates the title bar.</b> The unsaved-edits marker '
+        'is cleared after a successful auto-save.',
+        '<b>The record page dropdown selects all on focus</b>, matching '
+        'the grid, so typing replaces the value instead of appending to it.',
+    ]),
+    ('1.8.1', '', [
         '<b>Select All pastes from the top-left cell.</b> Whole-sheet copies '
         'from a read-only .dat file now line up with the open workbook instead '
         'of starting at whichever cell previously held the cursor.',
